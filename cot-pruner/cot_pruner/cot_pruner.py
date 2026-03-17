@@ -36,6 +36,7 @@ class CoTPruner:
         aggregation: str = "mean",
         device: str = "cuda",
         enable_logging: bool = True,
+        **kwargs,
     ):
         """
         初始化CoT裁剪器
@@ -51,8 +52,10 @@ class CoTPruner:
             sigma: HSIC核函数的sigma参数
             step_method: 步骤提取方法 (sentence/numbered/keyword/hybrid)
             aggregation: 步骤激活聚合方法 (mean/max/last/first)
-            device: 计算设备
+            device: 计算设备（例如 "cuda:0"、"cuda:1"、"cpu"）
             enable_logging: 是否启用日志
+            **kwargs: 接受并忽略扩展参数（如 fusion_alpha、fusion_beta、fusion_k），
+                      以便与使用扩展配置的调用代码保持兼容。
         """
         self.model_path = model_path
         self.similarity_threshold = similarity_threshold
@@ -86,10 +89,19 @@ class CoTPruner:
         self.tokenizer = AutoTokenizer.from_pretrained(
             model_path, trust_remote_code=True
         )
+        # Determine the device index for device_map when using a specific CUDA device
+        if self.device.startswith("cuda:"):
+            device_index = int(self.device.split(":")[1])
+            load_device_map = {"": device_index}
+        elif self.device == "cuda":
+            load_device_map = {"": 0}
+        else:
+            load_device_map = {"": self.device}
+
         self.model = AutoModelForCausalLM.from_pretrained(
             model_path,
             trust_remote_code=True,
-            device_map="auto",
+            device_map=load_device_map,
             torch_dtype=torch.float16
         )
         self.model.eval()
